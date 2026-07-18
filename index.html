@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RACKSHIFT — Data Center Migration Control</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg-void:#0A0D13;
+  --bg-panel:#11151D;
+  --bg-panel-raised:#161B25;
+  --bg-inset:#0D1119;
+  --hairline:#232A38;
+  --hairline-soft:#1A202C;
+  --text-primary:#E7EBF3;
+  --text-secondary:#9BA5B8;
+  --text-muted:#616B80;
+  --signal:#37D999;
+  --signal-dim:#123027;
+  --warn:#F3A83B;
+  --warn-dim:#2E2410;
+  --critical:#EA5B5F;
+  --critical-dim:#2E1516;
+  --info:#5C93F0;
+  --info-dim:#131E30;
+  --idle:#4A5468;
+  --font-mono:'IBM Plex Mono', monospace;
+  --font-sans:'IBM Plex Sans', sans-serif;
+}
+*{box-sizing:border-box;}
+html,body{margin:0;padding:0;}
+body{
+  background:var(--bg-void);
+  color:var(--text-primary);
+  font-family:var(--font-sans);
+  min-height:100vh;
+  -webkit-font-smoothing:antialiased;
+}
+::-webkit-scrollbar{width:10px;height:10px;}
+::-webkit-scrollbar-track{background:var(--bg-void);}
+::-webkit-scrollbar-thumb{background:var(--hairline);border-radius:4px;}
+
+/* ===== Top Bar ===== */
+.topbar{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:14px 28px;
+  border-bottom:1px solid var(--hairline);
+  background:linear-gradient(180deg, var(--bg-panel) 0%, var(--bg-void) 100%);
+  position:sticky;top:0;z-index:40;
+}
+.brand{display:flex;align-items:center;gap:12px;}
+.brand-mark{
+  width:34px;height:34px;border-radius:6px;
+  background:var(--bg-inset);border:1px solid var(--hairline);
+  display:flex;align-items:center;justify-content:center;
+  position:relative;
+}
+.brand-mark svg{width:20px;height:20px;}
+.brand-name{font-family:var(--font-mono);font-weight:700;font-size:16px;letter-spacing:0.06em;}
+.brand-sub{font-size:11px;color:var(--text-muted);font-family:var(--font-mono);letter-spacing:0.04em;margin-top:1px;}
+.topbar-right{display:flex;align-items:center;gap:22px;}
+.clock{font-family:var(--font-mono);font-size:12px;color:var(--text-secondary);}
+.env-pill{
+  font-family:var(--font-mono);font-size:11px;letter-spacing:0.05em;
+  padding:4px 10px;border-radius:20px;border:1px solid var(--hairline);
+  color:var(--text-secondary);background:var(--bg-inset);
+}
+
+/* ===== Stats Strip ===== */
+.stats-strip{
+  display:grid;grid-template-columns:repeat(6,1fr);
+  border-bottom:1px solid var(--hairline);
+  background:var(--bg-panel);
+}
+.stat-cell{
+  padding:16px 24px;border-right:1px solid var(--hairline-soft);
+  position:relative;overflow:hidden;
+}
+.stat-cell:last-child{border-right:none;}
+.stat-label{font-size:11px;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.08em;font-family:var(--font-mono);}
+.stat-value{font-family:var(--font-mono);font-size:26px;font-weight:600;margin-top:6px;letter-spacing:-0.01em;}
+.stat-value.signal{color:var(--signal);}
+.stat-value.warn{color:var(--warn);}
+.stat-value.critical{color:var(--critical);}
+.stat-sub{font-size:11px;color:var(--text-muted);margin-top:2px;}
+
+/* ===== Main Layout ===== */
+.main{max-width:1520px;margin:0 auto;padding:24px 28px 80px;}
+.view{display:none;}
+.view.active{display:block;}
+
+.toolbar{
+  display:flex;align-items:center;justify-content:space-between;
+  margin-bottom:18px;gap:16px;flex-wrap:wrap;
+}
+.filter-tabs{display:flex;gap:6px;background:var(--bg-panel);padding:4px;border-radius:8px;border:1px solid var(--hairline);}
+.filter-tab{
+  font-family:var(--font-mono);font-size:12px;padding:7px 14px;border-radius:6px;
+  color:var(--text-secondary);cursor:pointer;letter-spacing:0.02em;transition:all .12s ease;
+  user-select:none;
+}
+.filter-tab:hover{color:var(--text-primary);}
+.filter-tab.active{background:var(--bg-inset);color:var(--text-primary);box-shadow:inset 0 0 0 1px var(--hairline);}
+.filter-tab .count{color:var(--text-muted);margin-left:6px;}
+.filter-tab.active .count{color:inherit;}
+
+.search-box{
+  display:flex;align-items:center;gap:8px;background:var(--bg-panel);
+  border:1px solid var(--hairline);border-radius:8px;padding:8px 12px;min-width:260px;
+}
+.search-box svg{width:14px;height:14px;color:var(--text-muted);flex-shrink:0;}
+.search-box input{
+  background:none;border:none;outline:none;color:var(--text-primary);
+  font-family:var(--font-mono);font-size:12.5px;width:100%;
+}
+.search-box input::placeholder{color:var(--text-muted);}
+
+/* ===== Group Grid ===== */
+.group-grid{
+  display:grid;grid-template-columns:repeat(auto-fill, minmax(300px,1fr));
+  gap:12px;
+}
+.group-card{
+  background:var(--bg-panel);border:1px solid var(--hairline);border-radius:10px;
+  padding:16px;cursor:pointer;transition:border-color .12s ease, transform .12s ease;
+  position:relative;
+}
+.group-card:hover{border-color:#333d50;transform:translateY(-1px);}
+.gc-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;}
+.gc-id{font-family:var(--font-mono);font-size:11px;color:var(--text-muted);letter-spacing:0.04em;}
+.gc-name{font-size:14.5px;font-weight:600;margin-top:3px;color:var(--text-primary);}
+.status-badge{
+  font-family:var(--font-mono);font-size:10px;letter-spacing:0.06em;text-transform:uppercase;
+  padding:3px 8px;border-radius:20px;white-space:nowrap;font-weight:600;
+}
+.status-badge.pending{background:var(--bg-inset);color:var(--idle);box-shadow:inset 0 0 0 1px var(--hairline);}
+.status-badge.in-progress{background:var(--warn-dim);color:var(--warn);}
+.status-badge.completed{background:var(--signal-dim);color:var(--signal);}
+.status-badge.failed{background:var(--critical-dim);color:var(--critical);}
+.gc-meta{display:flex;gap:14px;margin:10px 0 12px;font-size:11.5px;color:var(--text-secondary);font-family:var(--font-mono);}
+.gc-meta span b{color:var(--text-primary);font-weight:600;}
+.gc-progress-track{height:5px;border-radius:3px;background:var(--bg-inset);overflow:hidden;box-shadow:inset 0 0 0 1px var(--hairline-soft);}
+.gc-progress-fill{height:100%;border-radius:3px;background:var(--signal);transition:width .3s ease;}
+.gc-progress-fill.warn{background:var(--warn);}
+.gc-progress-fill.critical{background:var(--critical);}
+.gc-foot{display:flex;justify-content:space-between;align-items:center;margin-top:10px;}
+.gc-wave{font-size:11px;color:var(--text-muted);font-family:var(--font-mono);}
+.gc-open{font-size:11.5px;color:var(--info);font-family:var(--font-mono);}
+
+/* ===== Detail View ===== */
+.back-link{
+  display:inline-flex;align-items:center;gap:6px;color:var(--text-secondary);
+  font-family:var(--font-mono);font-size:12.5px;cursor:pointer;margin-bottom:16px;
+}
+.back-link:hover{color:var(--text-primary);}
+.detail-header{
+  display:flex;justify-content:space-between;align-items:flex-start;
+  background:var(--bg-panel);border:1px solid var(--hairline);border-radius:12px;
+  padding:22px 24px;margin-bottom:18px;flex-wrap:wrap;gap:16px;
+}
+.dh-left .dh-id{font-family:var(--font-mono);font-size:11.5px;color:var(--text-muted);letter-spacing:0.05em;}
+.dh-left .dh-name{font-size:22px;font-weight:700;margin-top:4px;}
+.dh-tags{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;}
+.dh-tag{
+  font-family:var(--font-mono);font-size:11px;color:var(--text-secondary);
+  background:var(--bg-inset);border:1px solid var(--hairline-soft);border-radius:6px;padding:4px 9px;
+}
+.dh-right{display:flex;gap:26px;align-items:center;}
+.dh-stat{text-align:right;}
+.dh-stat .n{font-family:var(--font-mono);font-size:22px;font-weight:600;}
+.dh-stat .l{font-size:10.5px;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.07em;margin-top:2px;}
+
+.grid-2col{display:grid;grid-template-columns:1.15fr 0.85fr;gap:18px;align-items:start;}
+@media(max-width:1100px){.grid-2col{grid-template-columns:1fr;}}
+
+.panel{
+  background:var(--bg-panel);border:1px solid var(--hairline);border-radius:12px;
+  padding:20px 22px;margin-bottom:18px;
+}
+.panel-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;}
+.panel-title{font-size:13px;font-weight:600;letter-spacing:0.02em;text-transform:uppercase;color:var(--text-secondary);font-family:var(--font-mono);}
+.panel-title span{color:var(--text-muted);font-weight:400;text-transform:none;margin-left:8px;letter-spacing:0;}
+
+/* server table */
+.table-wrap{max-height:420px;overflow:auto;border:1px solid var(--hairline-soft);border-radius:8px;}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+thead th{
+  position:sticky;top:0;background:var(--bg-inset);text-align:left;
+  padding:9px 12px;font-family:var(--font-mono);color:var(--text-muted);
+  text-transform:uppercase;font-size:10.5px;letter-spacing:0.06em;border-bottom:1px solid var(--hairline);
+  cursor:pointer;white-space:nowrap;
+}
+thead th:hover{color:var(--text-secondary);}
+tbody td{padding:8px 12px;border-bottom:1px solid var(--hairline-soft);font-family:var(--font-mono);color:var(--text-secondary);white-space:nowrap;}
+tbody tr:hover td{background:var(--bg-inset);}
+tbody td.host{color:var(--text-primary);font-weight:500;}
+.type-pill{
+  font-size:10px;padding:2px 7px;border-radius:4px;font-family:var(--font-mono);
+  background:var(--bg-inset);color:var(--text-secondary);border:1px solid var(--hairline-soft);
+}
+.type-pill.physical{color:var(--info);border-color:#243449;}
+.srv-status{display:inline-flex;align-items:center;gap:6px;font-family:var(--font-mono);font-size:11px;}
+.dot{width:6px;height:6px;border-radius:50%;flex-shrink:0;}
+.dot.idle{background:var(--idle);}
+.dot.warn{background:var(--warn);box-shadow:0 0 6px var(--warn);}
+.dot.signal{background:var(--signal);box-shadow:0 0 6px var(--signal);}
+.dot.critical{background:var(--critical);box-shadow:0 0 6px var(--critical);}
+
+/* pipeline */
+.phase-block{margin-bottom:22px;}
+.phase-label{
+  font-family:var(--font-mono);font-size:11px;color:var(--text-muted);
+  text-transform:uppercase;letter-spacing:0.08em;margin-bottom:10px;display:flex;align-items:center;gap:8px;
+}
+.phase-label::after{content:"";flex:1;height:1px;background:var(--hairline-soft);}
+.pipeline{display:flex;flex-direction:column;gap:0;}
+.step-row{display:flex;gap:12px;align-items:flex-start;position:relative;padding-bottom:18px;}
+.step-row:last-child{padding-bottom:0;}
+.step-rail{display:flex;flex-direction:column;align-items:center;width:20px;flex-shrink:0;}
+.step-node{
+  width:18px;height:18px;border-radius:50%;background:var(--bg-inset);
+  border:2px solid var(--hairline);flex-shrink:0;display:flex;align-items:center;justify-content:center;
+  transition:all .25s ease;z-index:2;
+}
+.step-node svg{width:10px;height:10px;opacity:0;transition:opacity .2s ease;}
+.step-line{width:2px;flex:1;background:var(--hairline);margin-top:2px;min-height:14px;transition:background .3s ease;}
+.step-row:last-child .step-line{display:none;}
+.step-body{flex:1;padding-top:0px;}
+.step-title{font-size:13px;font-weight:500;color:var(--text-secondary);transition:color .2s ease;}
+.step-desc{font-size:11.5px;color:var(--text-muted);margin-top:2px;line-height:1.5;}
+.step-time{font-family:var(--font-mono);font-size:10.5px;color:var(--text-muted);margin-top:4px;}
+
+.step-row.active .step-node{border-color:var(--warn);background:var(--warn-dim);}
+.step-row.active .step-title{color:var(--warn);}
+.step-row.active .step-node .pulse{
+  position:absolute;width:18px;height:18px;border-radius:50%;border:2px solid var(--warn);
+  animation:pulse 1.2s ease-out infinite;
+}
+.step-row.done .step-node{border-color:var(--signal);background:var(--signal-dim);}
+.step-row.done .step-node svg{opacity:1;color:var(--signal);}
+.step-row.done .step-title{color:var(--text-primary);}
+.step-row.done .step-line{background:var(--signal);}
+.step-row.failed .step-node{border-color:var(--critical);background:var(--critical-dim);}
+.step-row.failed .step-title{color:var(--critical);}
+@keyframes pulse{0%{transform:scale(1);opacity:.9;}100%{transform:scale(1.9);opacity:0;}}
+
+.run-bar{display:flex;align-items:center;gap:12px;margin-bottom:20px;}
+.btn{
+  font-family:var(--font-mono);font-size:12.5px;font-weight:600;letter-spacing:0.03em;
+  padding:10px 18px;border-radius:8px;border:1px solid var(--hairline);
+  background:var(--bg-inset);color:var(--text-primary);cursor:pointer;transition:all .12s ease;
+  display:inline-flex;align-items:center;gap:8px;
+}
+.btn:hover:not(:disabled){border-color:#3a465c;}
+.btn:disabled{opacity:0.45;cursor:not-allowed;}
+.btn.primary{background:var(--signal);border-color:var(--signal);color:#04241A;}
+.btn.primary:hover:not(:disabled){background:#4de6ac;}
+.btn.ghost{background:transparent;}
+.run-progress-label{font-family:var(--font-mono);font-size:12px;color:var(--text-secondary);}
+.overall-track{flex:1;height:6px;background:var(--bg-inset);border-radius:3px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--hairline-soft);}
+.overall-fill{height:100%;width:0%;background:var(--signal);transition:width .3s ease;}
+
+/* terminal log */
+.terminal{
+  background:var(--bg-inset);border:1px solid var(--hairline-soft);border-radius:8px;
+  padding:12px 14px;height:260px;overflow-y:auto;font-family:var(--font-mono);font-size:11.5px;
+  line-height:1.7;
+}
+.terminal .log-line{white-space:pre-wrap;word-break:break-word;}
+.terminal .log-line .ts{color:var(--text-muted);}
+.terminal .log-line.ok .msg{color:var(--signal);}
+.terminal .log-line.warn .msg{color:var(--warn);}
+.terminal .log-line.info .msg{color:var(--info);}
+.terminal .log-line.err .msg{color:var(--critical);}
+.terminal .log-line .msg{color:var(--text-secondary);}
+.terminal-empty{color:var(--text-muted);font-family:var(--font-mono);font-size:11.5px;}
+
+/* compare table */
+.compare-table td, .compare-table th{font-size:11.5px;}
+.compare-match{color:var(--signal);}
+.compare-diff{color:var(--warn);}
+
+.empty-state{
+  text-align:center;padding:60px 20px;color:var(--text-muted);font-family:var(--font-mono);font-size:13px;
+}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <div class="brand-mark">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#37D999" stroke-width="1.6"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><path d="M10 6.5h4M6.5 10v4M17.5 10v4M10 17.5h4" stroke="#616B80"/></svg>
+    </div>
+    <div>
+      <div class="brand-name">RACKSHIFT</div>
+      <div class="brand-sub">DATA CENTER MIGRATION CONTROL</div>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <div class="env-pill">PHX01 → AUS02</div>
+    <div class="clock" id="clock">—</div>
+  </div>
+</div>
+
+<div class="stats-strip" id="statsStrip"></div>
+
+<div class="main">
+
+  <!-- OVERVIEW VIEW -->
+  <div class="view active" id="view-overview">
+    <div class="toolbar">
+      <div class="filter-tabs" id="filterTabs"></div>
+      <div class="search-box">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        <input id="groupSearch" placeholder="Search move group, ID, or owner…" oninput="renderGroupGrid()">
+      </div>
+    </div>
+    <div class="group-grid" id="groupGrid"></div>
+  </div>
+
+  <!-- DETAIL VIEW -->
+  <div class="view" id="view-detail"></div>
+
+</div>
+
+<script>
+/* =====================================================================
+   SEEDED RNG — deterministic per-group data so state is stable on reopen
+===================================================================== */
+function mulberry32(seed){
+  return function(){
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function seededPick(rng, arr){ return arr[Math.floor(rng()*arr.length)]; }
+function seededInt(rng, min, max){ return Math.floor(rng()*(max-min+1))+min; }
+
+/* =====================================================================
+   REFERENCE DATA
+===================================================================== */
+const OS_LIST = [
+  "Windows Server 2019","Windows Server 2022","Red Hat Enterprise Linux 8",
+  "Red Hat Enterprise Linux 9","Ubuntu 20.04 LTS","Ubuntu 22.04 LTS",
+  "SUSE Linux Enterprise 15","Oracle Linux 8","AIX 7.2","Solaris 11.4"
+];
+const OWNER_TEAMS = [
+  "Core-Banking-Ops","Retail-POS-Platform","Treasury-Systems","Claims-Processing",
+  "Data-Warehouse-Eng","Identity-Access-Mgmt","Card-Payments","Fraud-Analytics",
+  "Digital-Channels","HR-Systems","Supply-Chain-Apps","ERP-Finance","CRM-Platform",
+  "Middleware-Integration","Enterprise-Messaging","Regulatory-Reporting"
+];
+const APP_NAMES = [
+  "ledger-svc","posgw","txn-router","claims-api","dw-etl","idp-core","cardauth",
+  "fraud-engine","portal-web","hrms-app","scm-worker","erp-fin","crm-sync",
+  "mq-broker","msg-hub","reg-report"
+];
+const PHASE_STEPS = [
+  { phase:"pre",  id:"validate",      title:"Pre-migration validation",              desc:"Verify server health, connectivity, backup status and readiness checks at server level." },
+  { phase:"pre",  id:"app-stop",      title:"Application & service stop",            desc:"Gracefully stop application services and collect running-state snapshot from each server." },
+  { phase:"pre",  id:"blackout-on",   title:"Blackout monitoring",                   desc:"Suppress monitoring alerts for the move group to prevent false-positive incidents during the cut." },
+  { phase:"pre",  id:"shutdown",      title:"Shutdown VM / server",                  desc:"Power down virtual machines and physical servers in preparation for the move." },
+  { phase:"post", id:"power-on",      title:"Power on VM / server",                  desc:"Bring virtual machines and physical servers online at the target data center." },
+  { phase:"post", id:"dns-update",    title:"Update DNS records",                    desc:"Repoint DNS A/CNAME records to the new data center network addresses." },
+  { phase:"post", id:"app-start",     title:"Application & service start",           desc:"Start application services and collect post-start status from each server." },
+  { phase:"post", id:"blackout-off",  title:"Remove blackout from monitoring",       desc:"Re-enable monitoring and alerting for the migrated servers." },
+  { phase:"post", id:"post-collect",  title:"Post-migration data collection",        desc:"Collect configuration, performance and service-state data from migrated servers." },
+  { phase:"post", id:"compare",       title:"Compare pre / post migration validation", desc:"Diff pre- and post-migration data sets and flag any mismatches for review." },
+];
+
+/* =====================================================================
+   GROUP GENERATION (100 move groups)
+===================================================================== */
+const TOTAL_GROUPS = 100;
+const groups = [];
+for(let i=1;i<=TOTAL_GROUPS;i++){
+  const rng = mulberry32(i*7919);
+  const serverCount = seededInt(rng,10,50);
+  const owner = seededPick(rng, OWNER_TEAMS);
+  const app = seededPick(rng, APP_NAMES);
+  const wave = Math.ceil(i/10);
+  groups.push({
+    id: "MG-"+String(i).padStart(3,"0"),
+    seed: i*7919,
+    name: owner + " / " + app,
+    owner: owner,
+    carId: "CAR-"+String(20000+i*13).slice(0,5),
+    serverCount: serverCount,
+    wave: "Wave "+wave,
+    status: "pending",          // pending | in-progress | completed | failed
+    currentStepIndex: -1,
+    stepStates: PHASE_STEPS.map(()=>"idle"), // idle | active | done | failed
+    servers: null,              // lazily generated
+    log: [],
+    compareRows: null,
+  });
+}
+
+/* =====================================================================
+   SERVER GENERATION (lazy, deterministic per group)
+===================================================================== */
+function ipFromSeed(rng, octetBase){
+  return octetBase + "." + seededInt(rng,0,255) + "." + seededInt(rng,0,255) + "." + seededInt(rng,10,250);
+}
+function generateServers(group){
+  if(group.servers) return group.servers;
+  const rng = mulberry32(group.seed + 31);
+  const servers = [];
+  for(let j=1;j<=group.serverCount;j++){
+    const isPhysical = rng() < 0.18;
+    const os = seededPick(rng, OS_LIST);
+    const hostPrefix = isPhysical ? "phx-phy" : "phx-vm";
+    servers.push({
+      hostname: hostPrefix + "-" + group.id.slice(3) + "-" + String(j).padStart(2,"0"),
+      type: isPhysical ? "Physical" : "VM",
+      os: os,
+      carId: group.carId,
+      owner: group.owner,
+      ip: ipFromSeed(rng, "10.42"),
+      status: "idle", // idle | stopping | blacked-out | offline | online | starting | monitored | migrated | attention
+    });
+  }
+  group.servers = servers;
+  return servers;
+}
+
+/* =====================================================================
+   STATE
+===================================================================== */
+let activeFilter = "all";
+let currentGroupId = null;
+let runTimer = null;
+
+/* =====================================================================
+   STATS STRIP
+===================================================================== */
+function renderStats(){
+  const totalServers = groups.reduce((a,g)=>a+g.serverCount,0);
+  const completed = groups.filter(g=>g.status==="completed").length;
+  const inProgress = groups.filter(g=>g.status==="in-progress").length;
+  const failed = groups.filter(g=>g.status==="failed").length;
+  const pending = groups.filter(g=>g.status==="pending").length;
+  const migratedServers = groups.filter(g=>g.status==="completed").reduce((a,g)=>a+g.serverCount,0);
+
+  const cells = [
+    {label:"Move Groups", value:TOTAL_GROUPS, sub:"total in scope"},
+    {label:"Servers In Scope", value:totalServers.toLocaleString(), sub: "VMs + physical"},
+    {label:"Pending", value:pending, sub:"not yet started", cls:""},
+    {label:"In Progress", value:inProgress, sub:"currently running", cls:"warn"},
+    {label:"Completed", value:completed, sub:migratedServers+" servers moved", cls:"signal"},
+    {label:"Failed", value:failed, sub:"needs attention", cls:"critical"},
+  ];
+  document.getElementById("statsStrip").innerHTML = cells.map(c=>`
+    <div class="stat-cell">
+      <div class="stat-label">${c.label}</div>
+      <div class="stat-value ${c.cls||''}">${c.value}</div>
+      <div class="stat-sub">${c.sub}</div>
+    </div>
+  `).join("");
+}
+
+/* =====================================================================
+   FILTER TABS
+===================================================================== */
+function renderFilterTabs(){
+  const defs = [
+    {key:"all", label:"All"},
+    {key:"pending", label:"Pending"},
+    {key:"in-progress", label:"In Progress"},
+    {key:"completed", label:"Completed"},
+    {key:"failed", label:"Failed"},
+  ];
+  document.getElementById("filterTabs").innerHTML = defs.map(d=>{
+    const count = d.key==="all" ? TOTAL_GROUPS : groups.filter(g=>g.status===d.key).length;
+    return `<div class="filter-tab ${activeFilter===d.key?'active':''}" onclick="setFilter('${d.key}')">${d.label}<span class="count">${count}</span></div>`;
+  }).join("");
+}
+function setFilter(key){ activeFilter = key; renderFilterTabs(); renderGroupGrid(); }
+
+/* =====================================================================
+   GROUP GRID
+===================================================================== */
+function renderGroupGrid(){
+  const q = (document.getElementById("groupSearch").value||"").toLowerCase().trim();
+  let list = groups.filter(g => activeFilter==="all" || g.status===activeFilter);
+  if(q){
+    list = list.filter(g => g.id.toLowerCase().includes(q) || g.name.toLowerCase().includes(q) || g.owner.toLowerCase().includes(q) || g.carId.toLowerCase().includes(q));
+  }
+  const grid = document.getElementById("groupGrid");
+  if(list.length===0){
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">No move groups match this filter.</div>`;
+    return;
+  }
+  grid.innerHTML = list.map(g=>{
+    const doneSteps = g.stepStates.filter(s=>s==="done").length;
+    const pct = Math.round((doneSteps/PHASE_STEPS.length)*100);
+    const fillClass = g.status==="failed" ? "critical" : (g.status==="in-progress" ? "warn" : "");
+    return `
+    <div class="group-card" onclick="openGroup('${g.id}')">
+      <div class="gc-top">
+        <div>
+          <div class="gc-id">${g.id} · ${g.carId}</div>
+          <div class="gc-name">${g.name}</div>
+        </div>
+        <div class="status-badge ${g.status}">${g.status.replace('-',' ')}</div>
+      </div>
+      <div class="gc-meta">
+        <span><b>${g.serverCount}</b> servers</span>
+        <span>${g.owner}</span>
+      </div>
+      <div class="gc-progress-track"><div class="gc-progress-fill ${fillClass}" style="width:${pct}%"></div></div>
+      <div class="gc-foot">
+        <div class="gc-wave">${g.wave}</div>
+        <div class="gc-open">Open →</div>
+      </div>
+    </div>`;
+  }).join("");
+}
+
+/* =====================================================================
+   NAVIGATION
+===================================================================== */
+function showOverview(){
+  document.getElementById("view-overview").classList.add("active");
+  document.getElementById("view-detail").classList.remove("active");
+  currentGroupId = null;
+  renderStats(); renderFilterTabs(); renderGroupGrid();
+}
+function openGroup(id){
+  currentGroupId = id;
+  generateServers(groups.find(g=>g.id===id));
+  document.getElementById("view-overview").classList.remove("active");
+  document.getElementById("view-detail").classList.add("active");
+  renderDetail();
+}
+
+/* =====================================================================
+   DETAIL VIEW
+===================================================================== */
+function getGroup(){ return groups.find(g=>g.id===currentGroupId); }
+
+function renderDetail(){
+  const g = getGroup();
+  if(!g) return showOverview();
+  const vmCount = g.servers.filter(s=>s.type==="VM").length;
+  const phyCount = g.servers.filter(s=>s.type==="Physical").length;
+  const doneSteps = g.stepStates.filter(s=>s==="done").length;
+
+  const html = `
+    <div class="back-link" onclick="showOverview()">← Back to move groups</div>
+
+    <div class="detail-header">
+      <div class="dh-left">
+        <div class="dh-id">${g.id}</div>
+        <div class="dh-name">${g.name}</div>
+        <div class="dh-tags">
+          <div class="dh-tag">Owner: ${g.owner}</div>
+          <div class="dh-tag">${g.carId}</div>
+          <div class="dh-tag">${g.wave}</div>
+          <div class="dh-tag">PHX01 → AUS02</div>
+        </div>
+      </div>
+      <div class="dh-right">
+        <div class="dh-stat"><div class="n">${g.serverCount}</div><div class="l">Total Servers</div></div>
+        <div class="dh-stat"><div class="n">${vmCount}</div><div class="l">VMs</div></div>
+        <div class="dh-stat"><div class="n">${phyCount}</div><div class="l">Physical</div></div>
+        <div class="dh-stat"><div class="n">${doneSteps}/${PHASE_STEPS.length}</div><div class="l">Steps Done</div></div>
+        <div class="status-badge ${g.status}">${g.status.replace('-',' ')}</div>
+      </div>
+    </div>
+
+    <div class="grid-2col">
+      <div>
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">Servers <span>${g.serverCount} in this move group</span></div>
+          </div>
+          <div class="search-box" style="margin-bottom:10px;max-width:320px;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <input id="serverSearch" placeholder="Filter by hostname, IP, owner…" oninput="renderServerTable()">
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Hostname</th><th>Type</th><th>OS</th><th>CAR ID</th><th>Owner</th><th>IP Address</th><th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="serverTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel" id="comparePanel" style="display:${g.compareRows ? 'block':'none'};">
+          <div class="panel-head"><div class="panel-title">Pre / Post Migration Comparison</div></div>
+          <div class="table-wrap" style="max-height:260px;">
+            <table class="compare-table">
+              <thead><tr><th>Check</th><th>Pre-Migration</th><th>Post-Migration</th><th>Result</th></tr></thead>
+              <tbody id="compareTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="panel">
+          <div class="panel-head">
+            <div class="panel-title">Migration Pipeline</div>
+          </div>
+          <div class="run-bar">
+            <button class="btn primary" id="runBtn" onclick="runMigration()">▶ Run Migration</button>
+            <button class="btn ghost" id="resetBtn" onclick="resetGroup()">Reset</button>
+            <div class="overall-track"><div class="overall-fill" id="overallFill"></div></div>
+            <div class="run-progress-label" id="overallLabel">${doneSteps}/${PHASE_STEPS.length}</div>
+          </div>
+
+          <div class="phase-block">
+            <div class="phase-label">Pre-Migration</div>
+            <div class="pipeline" id="pipeline-pre"></div>
+          </div>
+          <div class="phase-block">
+            <div class="phase-label">Post-Migration</div>
+            <div class="pipeline" id="pipeline-post"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><div class="panel-title">Live Execution Log</div></div>
+          <div class="terminal" id="terminal"></div>
+        </div>
+      </div>
+    </div>
+  `;
+  document.getElementById("view-detail").innerHTML = html;
+  renderServerTable();
+  renderPipeline();
+  renderTerminal();
+  renderCompareTable();
+  updateRunButtonState();
+}
+
+function renderServerTable(){
+  const g = getGroup();
+  const q = (document.getElementById("serverSearch")?.value||"").toLowerCase().trim();
+  let list = g.servers;
+  if(q){
+    list = list.filter(s => s.hostname.toLowerCase().includes(q) || s.ip.includes(q) || s.owner.toLowerCase().includes(q) || s.os.toLowerCase().includes(q));
+  }
+  const statusMap = {
+    idle:{dot:"idle", label:"Ready"},
+    stopping:{dot:"warn", label:"Stopping services"},
+    "blacked-out":{dot:"warn", label:"Blackout active"},
+    offline:{dot:"idle", label:"Powered off"},
+    online:{dot:"signal", label:"Powered on"},
+    starting:{dot:"warn", label:"Starting services"},
+    monitored:{dot:"signal", label:"Monitoring active"},
+    migrated:{dot:"signal", label:"Migrated"},
+    attention:{dot:"critical", label:"Needs attention"},
+  };
+  document.getElementById("serverTableBody").innerHTML = list.map(s=>{
+    const st = statusMap[s.status] || statusMap.idle;
+    return `<tr>
+      <td class="host">${s.hostname}</td>
+      <td><span class="type-pill ${s.type==='Physical'?'physical':''}">${s.type}</span></td>
+      <td>${s.os}</td>
+      <td>${s.carId}</td>
+      <td>${s.owner}</td>
+      <td>${s.ip}</td>
+      <td><span class="srv-status"><span class="dot ${st.dot}"></span>${st.label}</span></td>
+    </tr>`;
+  }).join("") || `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:20px;">No servers match this filter.</td></tr>`;
+}
+
+function renderPipeline(){
+  const g = getGroup();
+  ["pre","post"].forEach(phase=>{
+    const steps = PHASE_STEPS.map((s,idx)=>({...s, idx})).filter(s=>s.phase===phase);
+    const el = document.getElementById("pipeline-"+phase);
+    el.innerHTML = steps.map(s=>{
+      const state = g.stepStates[s.idx];
+      const rowClass = state==="done"?"done":state==="active"?"active":state==="failed"?"failed":"";
+      const check = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 13l4 4L19 7"/></svg>`;
+      return `
+      <div class="step-row ${rowClass}">
+        <div class="step-rail">
+          <div class="step-node">${state==="active"?'<div class="pulse"></div>':''}${check}</div>
+          <div class="step-line"></div>
+        </div>
+        <div class="step-body">
+          <div class="step-title">${s.title}</div>
+          <div class="step-desc">${s.desc}</div>
+          ${state==="done" ? `<div class="step-time">Completed</div>` : ""}
+        </div>
+      </div>`;
+    }).join("");
+  });
+}
+
+function renderTerminal(){
+  const g = getGroup();
+  const term = document.getElementById("terminal");
+  if(g.log.length===0){
+    term.innerHTML = `<div class="terminal-empty">No execution history yet. Click "Run Migration" to begin the sequence for ${g.id}.</div>`;
+    return;
+  }
+  term.innerHTML = g.log.map(l=>`<div class="log-line ${l.type}"><span class="ts">[${l.ts}]</span> <span class="msg">${l.msg}</span></div>`).join("");
+  term.scrollTop = term.scrollHeight;
+}
+
+function renderCompareTable(){
+  const g = getGroup();
+  const panel = document.getElementById("comparePanel");
+  if(!g.compareRows){ if(panel) panel.style.display="none"; return; }
+  if(panel) panel.style.display="block";
+  document.getElementById("compareTableBody").innerHTML = g.compareRows.map(r=>`
+    <tr>
+      <td>${r.check}</td><td>${r.pre}</td><td>${r.post}</td>
+      <td class="${r.match?'compare-match':'compare-diff'}">${r.match?'Match':'Review'}</td>
+    </tr>
+  `).join("");
+}
+
+function updateRunButtonState(){
+  const g = getGroup();
+  const btn = document.getElementById("runBtn");
+  if(!btn) return;
+  const running = g.status==="in-progress";
+  const finished = g.status==="completed";
+  btn.disabled = running || finished;
+  btn.innerHTML = running ? "⟳ Running…" : (finished ? "✓ Migration Complete" : "▶ Run Migration");
+}
+
+/* =====================================================================
+   LOGGING HELPER
+===================================================================== */
+function log(g, type, msg){
+  const ts = new Date().toLocaleTimeString('en-US',{hour12:false});
+  g.log.push({ts, type, msg});
+  if(g.id===currentGroupId) renderTerminal();
+}
+
+/* =====================================================================
+   MIGRATION RUNNER
+   Steps through PHASE_STEPS sequentially, mutating step + server state.
+===================================================================== */
+function resetGroup(){
+  const g = getGroup();
+  clearInterval(runTimer);
+  g.status = "pending";
+  g.currentStepIndex = -1;
+  g.stepStates = PHASE_STEPS.map(()=>"idle");
+  g.log = [];
+  g.compareRows = null;
+  g.servers.forEach(s=>s.status="idle");
+  renderDetail();
+}
+
+function runMigration(){
+  const g = getGroup();
+  if(g.status==="in-progress" || g.status==="completed") return;
+  g.status = "in-progress";
+  g.currentStepIndex = 0;
+  g.log = [];
+  log(g, "info", `Migration sequence started for ${g.id} — ${g.serverCount} servers (${g.owner}).`);
+  renderPipeline();
+  updateRunButtonState();
+  renderGroupGridIfVisible();
+  advanceStep();
+}
+
+function renderGroupGridIfVisible(){
+  renderStats();
+  renderFilterTabs();
+  // grid only redraws when overview view is later shown; also refresh card counts live if needed
+}
+
+const STEP_DURATION_MS = 1350;
+
+function advanceStep(){
+  const g = getGroup();
+  const idx = g.currentStepIndex;
+  if(idx >= PHASE_STEPS.length){
+    finishMigration();
+    return;
+  }
+  const step = PHASE_STEPS[idx];
+  g.stepStates[idx] = "active";
+  onStepStart(g, step);
+  renderPipeline();
+
+  const overallFill = document.getElementById("overallFill");
+  const overallLabel = document.getElementById("overallLabel");
+
+  runTimer = setTimeout(()=>{
+    g.stepStates[idx] = "done";
+    onStepComplete(g, step);
+    renderPipeline();
+    if(overallFill){
+      const done = g.stepStates.filter(s=>s==="done").length;
+      overallFill.style.width = Math.round((done/PHASE_STEPS.length)*100)+"%";
+      overallLabel.textContent = `${done}/${PHASE_STEPS.length}`;
+    }
+    g.currentStepIndex++;
+    advanceStep();
+  }, STEP_DURATION_MS);
+}
+
+function onStepStart(g, step){
+  const msgs = {
+    "validate":     `Running pre-migration validation across ${g.serverCount} servers — connectivity, backup, health checks…`,
+    "app-stop":     `Stopping application services and collecting service-state snapshot…`,
+    "blackout-on":  `Suppressing monitoring alerts for ${g.id} (blackout window opened)…`,
+    "shutdown":     `Issuing shutdown command to VMs and physical servers…`,
+    "power-on":     `Powering on VMs and physical servers at AUS02…`,
+    "dns-update":   `Updating DNS A/CNAME records to new data center addresses…`,
+    "app-start":    `Starting application services and collecting post-start status…`,
+    "blackout-off": `Removing blackout window and re-enabling monitoring…`,
+    "post-collect": `Collecting post-migration configuration and performance data…`,
+    "compare":      `Comparing pre- and post-migration data sets…`,
+  };
+  log(g, "info", msgs[step.id] || step.title+"…");
+
+  // mutate representative server statuses for realism
+  const statusForStep = {
+    "validate":"idle","app-stop":"stopping","blackout-on":"blacked-out","shutdown":"offline",
+    "power-on":"online","dns-update":"online","app-start":"starting","blackout-off":"monitored",
+    "post-collect":"migrated","compare":"migrated",
+  };
+  const target = statusForStep[step.id];
+  if(target){ g.servers.forEach(s=>s.status=target); }
+  if(g.id===currentGroupId) renderServerTable();
+}
+
+function onStepComplete(g, step){
+  const okMsgs = {
+    "validate":     `Validation complete — all ${g.serverCount} servers passed readiness checks.`,
+    "app-stop":     `Services stopped on ${g.serverCount} servers. Pre-shutdown snapshot collected.`,
+    "blackout-on":  `Blackout monitoring active for ${g.id}.`,
+    "shutdown":     `${g.serverCount} servers powered down successfully.`,
+    "power-on":     `${g.serverCount} servers powered on at AUS02.`,
+    "dns-update":   `DNS records updated for ${g.serverCount} servers.`,
+    "app-start":    `Services started on ${g.serverCount} servers. Post-start snapshot collected.`,
+    "blackout-off": `Monitoring restored — blackout window closed.`,
+    "post-collect": `Post-migration data collection complete.`,
+    "compare":      `Comparison complete — pre/post validation results below.`,
+  };
+  log(g, "ok", okMsgs[step.id] || step.title+" complete.");
+  if(step.id==="compare"){
+    buildCompareRows(g);
+    renderCompareTable();
+  }
+}
+
+function buildCompareRows(g){
+  const rng = mulberry32(g.seed + 99);
+  const checks = [
+    {check:"Server count reachable", pre:g.serverCount+"/"+g.serverCount, post:g.serverCount+"/"+g.serverCount, match:true},
+    {check:"OS version match", pre:"Baseline", post:"Baseline", match:true},
+    {check:"IP / network config", pre:"Recorded", post:"Recorded", match: rng() > 0.08},
+    {check:"Application services running", pre:g.serverCount+"/"+g.serverCount, post: (rng()>0.1? g.serverCount : g.serverCount-1)+"/"+g.serverCount, match: rng()>0.1},
+    {check:"Disk / storage mounts", pre:"All mounted", post:"All mounted", match: rng() > 0.05},
+    {check:"CPU / memory allocation", pre:"Baseline", post:"Baseline", match:true},
+  ];
+  checks.forEach(c=>{ if(c.match===undefined) c.match = true; c.match = typeof c.match==='boolean'? c.match : true; });
+  g.compareRows = checks;
+}
+
+function finishMigration(){
+  const g = getGroup();
+  const anyReview = g.compareRows && g.compareRows.some(r=>!r.match);
+  g.status = anyReview ? "failed" : "completed";
+  log(g, anyReview?"warn":"ok", anyReview
+      ? `Migration finished with items flagged for review in comparison results.`
+      : `Migration sequence complete for ${g.id}. All servers migrated and validated.`);
+  updateRunButtonState();
+  renderStats();
+  renderFilterTabs();
+  // update badge in header without full re-render to keep scroll position
+  const badgeEls = document.querySelectorAll("#view-detail .status-badge");
+  badgeEls.forEach(el=>{ el.className = "status-badge "+g.status; el.textContent = g.status.replace('-',' '); });
+}
+
+/* =====================================================================
+   TABLE SORT (simple hostname/IP/type click-to-sort)
+===================================================================== */
+document.addEventListener("click", function(e){
+  if(e.target.tagName==="TH" && e.target.closest("#view-detail")){
+    const g = getGroup();
+    if(!g) return;
+    const col = e.target.textContent.trim().toLowerCase();
+    const keyMap = {hostname:"hostname", type:"type", os:"os", "car id":"carId", owner:"owner", "ip address":"ip"};
+    const key = keyMap[col];
+    if(!key) return;
+    g.servers.sort((a,b)=> (a[key]>b[key]?1:-1));
+    renderServerTable();
+  }
+});
+
+/* =====================================================================
+   CLOCK
+===================================================================== */
+function tickClock(){
+  document.getElementById("clock").textContent = new Date().toLocaleString('en-US',{
+    weekday:'short', month:'short', day:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit', hour12:false
+  });
+}
+setInterval(tickClock, 1000); tickClock();
+
+/* =====================================================================
+   INIT
+===================================================================== */
+showOverview();
+</script>
+</body>
+</html>
